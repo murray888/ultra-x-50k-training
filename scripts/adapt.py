@@ -4,6 +4,7 @@ Writes data/adjusted.json. Rules (all visible in the site as "reasons"):
   1. Ramp cap: a long run never exceeds 12% above the longest of your last three completed
      long runs. Missing a long run therefore repeats distance until you have caught up.
   2. Two missed long runs in a row (under 70% of plan): the reference drops by 25%.
+     (Rebuild floor: the reference never drops below 60% of the longest run in the last 8 weeks.)
   3. Fatigue flag: two or more runs of 8 km+ in the last 14 days with average HR more than
      8 bpm above the easy ceiling: long runs for the next three weeks are cut by 10%.
   4. Volume shortfall: the last two completed weeks both under 60% of planned km:
@@ -108,6 +109,13 @@ def adapt_athlete(plan, key, runs, overrides, now):
                 if misses >= 2:
                     ref *= 0.75
                     reasons.append("Two long runs missed in a row: reference reduced by 25%.")
+                # Rebuild floor: after a gap the reference never falls below 60% of the longest
+                # run of the last 8 weeks, so missed weeks cannot decay it to almost nothing.
+                recent_long = max((r["distance_km"] for r in runs
+                                   if 0 <= (now - dt.date.fromisoformat(r["date"])).days <= 56), default=0)
+                if ref < 0.6 * recent_long:
+                    ref = 0.6 * recent_long
+                    reasons.append(f"Rebuild floor: reference held at 60% of your longest recent run ({recent_long:.1f} km).")
                 cap = ref + max(1.0, 0.12 * ref)
                 if cap < planned_long:
                     adjusted = cap
